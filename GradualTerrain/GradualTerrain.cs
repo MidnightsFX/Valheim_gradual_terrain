@@ -10,7 +10,7 @@ using System.Reflection;
 namespace GradualTerrain {
     [BepInPlugin(PluginGUID, PluginName, PluginVersion)]
     [BepInDependency(Jotunn.Main.ModGuid)]
-    [NetworkCompatibility(CompatibilityLevel.ClientMustHaveMod, VersionStrictness.Minor)]
+    [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
     internal class GradualTerrain : BaseUnityPlugin {
         public const string PluginGUID = "MidnightsFX.GradualTerrain";
         public const string PluginName = "GradualTerrain";

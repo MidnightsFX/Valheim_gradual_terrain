@@ -1,4 +1,4 @@
-﻿# Gradual Terrain
+# Gradual Terrain
 
 The goal of this mod is to help enforce terrain modifications which prevent frequent pits or earth walls which tend to be the optimal way to fortify a base or trap and kill a creature.
 
