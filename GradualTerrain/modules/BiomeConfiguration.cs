@@ -80,18 +80,25 @@ namespace GradualTerrain.modules {
         // corners. Biomes without a config entry (e.g. Biome.None at the world edge) are skipped;
         // if nothing usable is found we fall back to the global limits.
         private static HeightLimits ComputeLimits(Heightmap hmap) {
-            Heightmap.Biome[] corners = hmap.m_cornerBiomes;
+            // m_cornerBiomes holds BiomeSector (a reference type carrying the base biome plus the
+            // alt-biome modifiers the world generator rolled for that sector), not a bare
+            // Heightmap.Biome. Only the base biome matters here - the alt biomes rename a sector
+            // and tweak spawns, they do not change what terrain it is.
+            BiomeSector[] corners = hmap.m_cornerBiomes;
             float sumMin = 0f;
             float sumMax = 0f;
             int count = 0;
 
             for (int i = 0; i < corners.Length; i++) {
-                Heightmap.Biome biome = corners[i];
+                if (corners[i] == null) { continue; }
+                Heightmap.Biome biome = corners[i].Biome;
 
                 // Skip duplicate corner biomes so each distinct biome is weighted equally.
+                // Compare the biome, not the sector: two corners can sit in different sectors of
+                // the same biome, which should still only count once.
                 bool alreadySeen = false;
                 for (int j = 0; j < i; j++) {
-                    if (corners[j] == biome) { alreadySeen = true; break; }
+                    if (corners[j] != null && corners[j].Biome == biome) { alreadySeen = true; break; }
                 }
                 if (alreadySeen) { continue; }
 

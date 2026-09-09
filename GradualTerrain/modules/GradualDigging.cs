@@ -71,7 +71,7 @@ namespace GradualTerrain.modules {
                 foreach (TerrainComp comp in modifiedComps) {
                     comp.m_lastOpRadius = modified_radius;
                     comp.Save();
-                    comp.m_hmap.Poke(false);
+                    comp.m_hmap.Poke();
                 }
 
                 if (ClutterSystem.instance) {

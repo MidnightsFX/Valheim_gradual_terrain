@@ -54,8 +54,13 @@ namespace GradualTerrain {
             EnableBiomeSpecificHeightAdjustments = BindServerConfig("Gradual Digging", "EnableBiomeSpecificHeightAdjustments", true, "Uses biome-specific configurations for height map adjustments. This allows for things such as, leveling mountains but not turning plains into an ocean.", advanced: true);
             EnableBiomeSpecificHeightAdjustments.SettingChanged += (s, e) => modules.BiomeConfiguration.ClearCache();
             foreach(Heightmap.Biome biome in Enum.GetValues(typeof(Heightmap.Biome))) {
-                // None and All are not real biomes
-                if (biome == Heightmap.Biome.None || biome == Heightmap.Biome.All) { continue; }
+                // Heightmap.Biome is a [Flags] enum that also carries composite members - All, and
+                // Land (every land biome, i.e. everything but Ocean) added in the 2026-09-09 update.
+                // Only single-bit values are real biomes; binding a config section for a composite
+                // would invent a biome nothing is ever in. Test for a power of two rather than
+                // naming the composites, so a future one does not slip through.
+                int biomeFlag = (int)biome;
+                if (biomeFlag == 0 || (biomeFlag & (biomeFlag - 1)) != 0) { continue; }
 
                 // Item1 is the (positive) max, Item2 the (negative) min
                 Tuple<float, float> biome_value_default = GetBiomeDefaultHeightAdjustments(biome);
