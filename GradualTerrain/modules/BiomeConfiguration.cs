@@ -36,9 +36,17 @@ namespace GradualTerrain.modules {
             return limits;
         }
 
-        // Sets cache entry for this heightmap
-        internal static void SetCurrentLimits(Heightmap hmap) {
-            HeightLimits limits = GetHeightLimits(hmap);
+        // Limits for an operation centred on worldPos: those of the heightmap under that point.
+        // Every tile one operation reaches must clamp with the same limits, so this is resolved
+        // from the operation's position rather than from whichever tile is being written.
+        // fallback covers a peer that has no heightmap loaded at that point.
+        internal static HeightLimits GetHeightLimitsAt(Vector3 worldPos, Heightmap fallback) {
+            Heightmap hmap = Heightmap.FindHeightmap(worldPos);
+            return GetHeightLimits(hmap != null ? hmap : fallback);
+        }
+
+        internal static void SetCurrentLimits(Vector3 worldPos, Heightmap fallback) {
+            HeightLimits limits = GetHeightLimitsAt(worldPos, fallback);
             CurrentMin = limits.Min;
             CurrentMax = limits.Max;
         }

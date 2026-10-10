@@ -72,16 +72,20 @@ namespace GradualTerrain.modules {
 
             // Populate the per-operation limits once, before the (transpiled) method body runs, so
             // the per-vertex clamp delegates below only read a static instead of doing a lookup.
+            // The limits come from the operation's position, not this comp's own tile: one dig runs
+            // separately on every tile it reaches, and a vertex on the seam between two tiles is
+            // stored in both. Clamping each copy to its own tile's biome limit (e.g. a mountain tile
+            // next to one with a forest corner) splits the copies apart and opens a hole in the seam.
             [HarmonyPrefix]
             [HarmonyPatch(nameof(TerrainComp.LevelTerrain))]
-            static void LevelTerrainPrefix(TerrainComp __instance) {
-                BiomeConfiguration.SetCurrentLimits(__instance.m_hmap);
+            static void LevelTerrainPrefix(TerrainComp __instance, Vector3 worldPos) {
+                BiomeConfiguration.SetCurrentLimits(worldPos, __instance.m_hmap);
             }
 
             [HarmonyPrefix]
             [HarmonyPatch(nameof(TerrainComp.RaiseTerrain))]
-            static void RaiseTerrainPrefix(TerrainComp __instance) {
-                BiomeConfiguration.SetCurrentLimits(__instance.m_hmap);
+            static void RaiseTerrainPrefix(TerrainComp __instance, Vector3 worldPos) {
+                BiomeConfiguration.SetCurrentLimits(worldPos, __instance.m_hmap);
             }
 
             // ApplyToHeightmap produces the FINAL rendered height for every vertex and runs on each
