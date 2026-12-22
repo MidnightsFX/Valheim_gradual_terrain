@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Development-only BepInEx plugin: GradualTerrain's in-game checks, run by the shared ValheimAutoTest harness
+    (..\..\..\ValheimAutoTest, a sibling of this repo). Not part of GradualTerrain.sln and never shipped. Build it with
+    `dotnet build tools\GradualTerrainAutoTest`, then run it from this folder with:
+
+      ..\..\..\ValheimAutoTest\Start-ValheimTest.ps1 -TestProfile GradualTerrainAuto
+          -Plugin ..\..\GradualTerrain\bin\Debug\net48\GradualTerrain.dll, bin\Debug\net48\GradualTerrainAutoTest.dll
+
+    The Voxheim checks run instead when Voxheim's plugin folder is added to -Plugin, and the multiplayer checks run
+    with -Players 2 (without Voxheim).
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>GradualTerrainAutoTest</AssemblyName>
+    <RootNamespace>GradualTerrainAutoTest</RootNamespace>
+    <LangVersion>10</LangVersion>
+    <Deterministic>true</Deterministic>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <ValheimAutoTestDir Condition="'$(ValheimAutoTestDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\ValheimAutoTest\</ValheimAutoTestDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="JotunnLib" Version="2.30.3" PrivateAssets="all" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(ValheimAutoTestDir)ValheimAutoTest.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemDefinitionGroup>
+    <Reference>
+      <Private>false</Private>
+    </Reference>
+  </ItemDefinitionGroup>
+
+</Project>

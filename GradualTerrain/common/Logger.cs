@@ -1,50 +1,20 @@
-﻿using BepInEx.Logging;
-using GradualTerrain;
-using System;
-
+using BepInEx.Logging;
 
 namespace GradualTerrain {
-    internal class Logger {
-        public static LogLevel Level = LogLevel.Info;
+    internal static class Logger {
+        private static LogLevel level = LogLevel.Info;
 
-        public static void enableDebugLogging(object sender, EventArgs e) {
-            if (ValConfig.EnableDebugMode.Value) {
-                Level = LogLevel.Debug;
-            } else {
-                Level = LogLevel.Info;
-            }
-            // set log level
+        public static void SetDebugLogging(bool enabled) {
+            level = enabled ? LogLevel.Debug : LogLevel.Info;
         }
 
-        public static void setDebugLogging(bool state) {
-            if (state) {
-                Level = LogLevel.Debug;
-            } else {
-                Level = LogLevel.Info;
-            }
-        }
-
+        // Written as info: BepInEx leaves debug lines out of the log file by default.
         public static void LogDebug(string message) {
-            if (Level >= LogLevel.Debug) {
-                GradualTerrain.Log.LogInfo(message);
-            }
-        }
-        public static void LogInfo(string message) {
-            if (Level >= LogLevel.Info) {
-                GradualTerrain.Log.LogInfo(message);
-            }
+            if (level >= LogLevel.Debug) { GradualTerrain.Log.LogInfo(message); }
         }
 
-        public static void LogWarning(string message) {
-            if (Level >= LogLevel.Warning) {
-                GradualTerrain.Log.LogWarning(message);
-            }
-        }
+        public static void LogInfo(string message) => GradualTerrain.Log.LogInfo(message);
 
-        public static void LogError(string message) {
-            if (Level >= LogLevel.Error) {
-                GradualTerrain.Log.LogError(message);
-            }
-        }
+        public static void LogWarning(string message) => GradualTerrain.Log.LogWarning(message);
     }
 }

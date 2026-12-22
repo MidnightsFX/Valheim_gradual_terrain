@@ -72,32 +72,29 @@ namespace GradualTerrain.modules {
             private static void QueueSmoothing(TerrainComp __instance, Vector3 pos, TerrainOp.Settings modifier) {
                 // Only react to raise/dig operations (mining/raising)
                 if (modifier == null || !modifier.m_raise) { return; }
-                // Setting adjustment range to 0 effectively disables digging modifications.
-                if (ValConfig.AdjustmentRange.Value <= 0) { return; }
                 if (!__instance.m_initialized || !__instance.IsOwner()) { return; }
                 // The dig reaches every tile its radius overlaps and each of their owners gets here. Only
                 // the owner of the tile under the dig point coordinates, so it happens once per dig.
                 if (!ContainsCenter(__instance, pos)) { return; }
+                int range = PickaxeRange.ForReceivedDig();
+                if (range <= 0) { return; }
 
-                __instance.StartCoroutine(SmoothAfterOperation(__instance, pos, modifier.GetRadius()));
+                __instance.StartCoroutine(SmoothAfterOperation(__instance, pos, modifier.GetRadius(), range));
             }
 
             // Wait a frame before smoothing. On the digger's machine TerrainOp.Awake is still sending the
             // dig to the other tiles when the first owned tile reaches DoOperation; starting next frame
             // means every local tile has been dug, and the dig RPCs to other owners leave before the
             // smoothing RPCs that follow them down the same ordered connection.
-            private static IEnumerator SmoothAfterOperation(TerrainComp centerComp, Vector3 center, float opRadius) {
+            private static IEnumerator SmoothAfterOperation(TerrainComp centerComp, Vector3 center, float opRadius, int range) {
                 yield return null;
                 // The comp can unload, or change hands, in between. Its new owner never saw this dig's
                 // smoothing queued, so the dig simply goes unsmoothed, as a dig in an unloaded area would.
                 if (centerComp == null || !centerComp.m_initialized || !centerComp.IsOwner()) { yield break; }
-                CoordinateSmoothing(centerComp, center, opRadius);
+                CoordinateSmoothing(centerComp, center, opRadius, range);
             }
 
-            private static void CoordinateSmoothing(TerrainComp centerComp, Vector3 center, float opRadius) {
-                int range = ValConfig.AdjustmentRange.Value;
-                if (range <= 0) { return; }
-
+            private static void CoordinateSmoothing(TerrainComp centerComp, Vector3 center, float opRadius, int range) {
                 Heightmap centerHmap = centerComp.m_hmap;
                 if (centerHmap == null || centerHmap.m_buildData == null) { return; }
 
@@ -120,7 +117,7 @@ namespace GradualTerrain.modules {
                     Center = center,
                     // World-absolute height of the dig point: this avoids modification reference issues and can be used to correctly modulate how significant the terrain can deviate.
                     // This comp is owned here and has just applied the dig, so this is the real post-dig height.
-                    CenterHeight = centerHmap.m_buildData.m_baseHeights[center_index] + centerHmap.transform.position.y + centerComp.m_levelDelta[center_index],
+                    CenterHeight = centerHmap.m_buildData.m_baseHeights[center_index] + centerHmap.transform.position.y + CurrentDelta(centerComp, center_index),
                     Range = range,
                     MinAdjust = limits.Min,
                     MaxAdjust = limits.Max,
@@ -292,7 +289,7 @@ namespace GradualTerrain.modules {
                         if (!comp.m_modifiedHeight[vertex.Index]) { continue; }
                         if (!hasThisOperation && vertex.Distance <= freshRadius) { continue; }
 
-                        float delta = comp.m_levelDelta[vertex.Index];
+                        float delta = CurrentDelta(comp, vertex.Index);
                         spread[vertex.Key] = spread.TryGetValue(vertex.Key, out Vector2 seen)
                             ? new Vector2(Mathf.Min(seen.x, delta), Mathf.Max(seen.y, delta))
                             : new Vector2(delta, delta);
@@ -316,6 +313,12 @@ namespace GradualTerrain.modules {
                     if (settled.TryGetValue(vertex.Key, out float delta)) { starts[vertex.Index] = delta; }
                 }
                 return starts;
+            }
+
+            // The hoe's smoothing is stored apart from the level and added on top of it, so a slope set from the
+            // level alone would keep the hoe's bumps. Vanilla digs also fold it into the level and clear it.
+            private static float CurrentDelta(TerrainComp comp, int index) {
+                return comp.m_levelDelta[index] + comp.m_smoothDelta[index];
             }
 
             private struct SeamVertex {
@@ -408,7 +411,7 @@ namespace GradualTerrain.modules {
 
                         int index = y * rowLength + x;
                         float baseHeight = baseHeights[index];
-                        float currentDelta = comp != null ? comp.m_levelDelta[index] : 0f;
+                        float currentDelta = comp != null ? CurrentDelta(comp, index) : 0f;
 
                         // A seam vertex starts from the value its copies were settled on (see
                         // SettleSeamVertices), so every tile sharing it reaches the same answer below.
@@ -438,12 +441,6 @@ namespace GradualTerrain.modules {
                             continue; // already within the allowed envelope
                         }
 
-                        // If the clamp leaves the vertex exactly where it already is - e.g. it is
-                        // already pinned at the +/- limit and the operation only wants to push it
-                        // further past that limit - there is nothing to do. Skip it so we don't
-                        // create a comp, re-flag the vertex, or trigger a needless save/regenerate.
-                        //if (Mathf.Approximately(newDelta, currentDelta)) { continue; }
-
                         if (comp == null) {
                             // Don't create a comp while this zone's own objects (including its terrain
                             // comp) are still loading - otherwise we race the engine and instantiate a
@@ -456,6 +453,7 @@ namespace GradualTerrain.modules {
                         }
 
                         comp.m_levelDelta[index] = newDelta;
+                        comp.m_smoothDelta[index] = 0f;
                         comp.m_modifiedHeight[index] = true;
                         wrote = true;
                     }

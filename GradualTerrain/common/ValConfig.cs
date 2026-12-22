@@ -16,41 +16,34 @@ namespace GradualTerrain {
         public static ConfigEntry<int> AdjustmentRange;
         public static ConfigEntry<float> MaxAdjustmentMineSlope;
         public static ConfigEntry<float> MaxAdjustmentHillSlope;
-        public static ConfigEntry<float> RingIncrements;
-        public static ConfigEntry<float> OffsetFromCenter;
-        public static ConfigEntry<float> CircularGranularity;
-        public static ConfigEntry<float> OperationRadius;
-        public static ConfigEntry<int> ChangesPerInterval;
-        public static ConfigEntry<float> TerrainSmoothingModifier;
-        public static ConfigEntry<float> TerrainSmoothingPower;
-        public static ConfigEntry<bool> PaintTerrainDuringChange;
-        public static ConfigEntry<bool> SmoothTerrainOnChange;
-        public static ConfigEntry<bool> AdjustmentSquare;
-        public static ConfigEntry<float> AdjustmentPower;
         public static ConfigEntry<bool> EnableBiomeSpecificHeightAdjustments;
+
+        public static ConfigEntry<bool> EnablePickaxeRangeScroll;
+        public static ConfigEntry<KeyCode> PickaxeRangeModifierKey;
+        public static ConfigEntry<float> VoxheimDigRadius;
 
         public static Dictionary<Heightmap.Biome, ConfigEntry<float>> BiomeBasedMinTerrainAdjust = new Dictionary<Heightmap.Biome, ConfigEntry<float>>();
         public static Dictionary<Heightmap.Biome, ConfigEntry<float>> BiomeBasedMaxTerrainAdjust = new Dictionary<Heightmap.Biome, ConfigEntry<float>>();
 
         public ValConfig(ConfigFile cf) {
-            // ensure all the config values are created
             cfg = cf;
             cfg.SaveOnConfigSet = true;
             CreateConfigValues(cf);
-            Logger.setDebugLogging(EnableDebugMode.Value);
+            Logger.SetDebugLogging(EnableDebugMode.Value);
             SetupMainFileWatcher();
         }
 
         private void CreateConfigValues(ConfigFile Config) {
-            // Debugmode
             EnableDebugMode = Config.Bind("Client config", "EnableDebugMode", false,
                 new ConfigDescription("Enables Debug logging.",
                 null,
                 new ConfigurationManagerAttributes { IsAdvanced = true }));
-            EnableDebugMode.SettingChanged += Logger.enableDebugLogging;
+            EnableDebugMode.SettingChanged += (s, e) => Logger.SetDebugLogging(EnableDebugMode.Value);
 
-            MaxTerrainHeightAdjustment = BindServerConfig("Terrain Height Adjustment", "MaxTerrainHeightAdjustment", 12f, "The height terrain can be raised compared to its original position (vanilla default 8).", false, 0, 2000f);
-            MinTerrainHeightAdjustment = BindServerConfig("Terrain Height Adjustment", "MinTerrainHeightAdjustment", -12f,"The depth terrain can be lowered to compared to its original position (vanilla default 8).", false, -2000f, 0f);
+            MaxTerrainHeightAdjustment = BindServerConfig("Terrain Height Adjustment", "MaxTerrainHeightAdjustment", 12f, "How far terrain can be raised above its original height (vanilla is 8).", false, 0, 2000f);
+            MinTerrainHeightAdjustment = BindServerConfig("Terrain Height Adjustment", "MinTerrainHeightAdjustment", -12f, "How far terrain can be lowered below its original height (vanilla is -8).", false, -2000f, 0f);
+            MaxTerrainHeightAdjustment.SettingChanged += (s, e) => modules.BiomeConfiguration.ClearCache();
+            MinTerrainHeightAdjustment.SettingChanged += (s, e) => modules.BiomeConfiguration.ClearCache();
             EnableBiomeSpecificHeightAdjustments = BindServerConfig("Gradual Digging", "EnableBiomeSpecificHeightAdjustments", true, "Uses biome-specific configurations for height map adjustments. This allows for things such as, leveling mountains but not turning plains into an ocean.", advanced: true);
             EnableBiomeSpecificHeightAdjustments.SettingChanged += (s, e) => modules.BiomeConfiguration.ClearCache();
             foreach(Heightmap.Biome biome in Enum.GetValues(typeof(Heightmap.Biome))) {
@@ -65,8 +58,8 @@ namespace GradualTerrain {
                 // Item1 is the (positive) max, Item2 the (negative) min
                 Tuple<float, float> biome_value_default = GetBiomeDefaultHeightAdjustments(biome);
 
-                ConfigEntry<float> minEntry = BindServerConfig($"Terrain Height Adjustment Per Biome - {biome}", $"MinTerrainHeightAdjustment", biome_value_default.Item2, $"Minimum terrain height adjustment for {biome}.", advanced: true, valmin: -2000f, valmax: 0f);
-                ConfigEntry<float> maxEntry = BindServerConfig($"Terrain Height Adjustment Per Biome - {biome}", $"MaxTerrainHeightAdjustment", biome_value_default.Item1, $"Maximum terrain height adjustment for {biome}.", advanced: true, valmin: 0f, valmax: 2000f);
+                ConfigEntry<float> minEntry = BindServerConfig($"Terrain Height Adjustment Per Biome - {biome}", "MinTerrainHeightAdjustment", biome_value_default.Item2, $"Minimum terrain height adjustment for {biome}.", advanced: true, valmin: -2000f, valmax: 0f);
+                ConfigEntry<float> maxEntry = BindServerConfig($"Terrain Height Adjustment Per Biome - {biome}", "MaxTerrainHeightAdjustment", biome_value_default.Item1, $"Maximum terrain height adjustment for {biome}.", advanced: true, valmin: 0f, valmax: 2000f);
 
                 minEntry.SettingChanged += (s, e) => modules.BiomeConfiguration.ClearCache();
                 maxEntry.SettingChanged += (s, e) => modules.BiomeConfiguration.ClearCache();
@@ -75,15 +68,17 @@ namespace GradualTerrain {
                 BiomeBasedMaxTerrainAdjust.Add(biome, maxEntry);
             }
 
+            AdjustmentRange = BindServerConfig("Gradual Digging", "AdjustmentRange", 60, "How far in metres digging and raising smooth the terrain around them. This is also the furthest a player can scroll their pickaxe to. 0 turns smoothing off.", false, 0, 100);
+            MaxAdjustmentMineSlope = BindServerConfig("Gradual Digging", "MaxAdjustmentMineSlope", 0.50f, "How steeply terrain may rise away from a dug or raised spot, in metres of height per metre of distance. Anything above that is lowered.");
+            MaxAdjustmentHillSlope = BindServerConfig("Gradual Digging", "MaxAdjustmentHillSlope", 0.75f, "How steeply terrain may fall away from a dug or raised spot, in metres of height per metre of distance. Anything below that is raised.");
 
-
-            AdjustmentRange = BindServerConfig("Gradual Digging", "AdjustmentRange", 60, "The range that gradual terrain modifications will be applied", false, 0, 100);
-            MaxAdjustmentMineSlope = BindServerConfig("Gradual Digging", "MaxAdjustmentMineSlope", 0.50f, "The force that smoothing is applied outward from the target operation.");
-            MaxAdjustmentHillSlope = BindServerConfig("Gradual Digging", "MaxAdjustmentHillSlope", 0.75f, "The force that smoothing is applied outward from the target operation.");
+            EnablePickaxeRangeScroll = BindServerConfig("Pickaxe", "EnablePickaxeRangeScroll", true, "Lets players change how far their pickaxe smooths the terrain (with Voxheim: how large a sphere it digs) with the scroll wheel. When off, everyone digs with the server's range.");
+            VoxheimDigRadius = BindServerConfig("Pickaxe", "VoxheimDigRadius", 3f, "Only with Voxheim: radius in metres of the sphere a pickaxe digs around the spot it hits. This is also the largest a player can scroll their pickaxe to.", false, 1f, 8f);
+            PickaxeRangeModifierKey = Config.Bind("Pickaxe", "PickaxeRangeModifierKey", KeyCode.LeftAlt, "Key to hold while scrolling to change the pickaxe's range. With None the scroll wheel always changes the range while a pickaxe is held, and no longer zooms the camera.");
         }
 
         private static Tuple<float, float> GetBiomeDefaultHeightAdjustments(Heightmap.Biome targetBiome) {
-            Tuple<float, float> heightAdjustments = new Tuple<float, float>(0,0);
+            Tuple<float, float> heightAdjustments;
             switch(targetBiome) {
                 case Heightmap.Biome.Mountain:
                 case Heightmap.Biome.DeepNorth:
@@ -111,19 +106,15 @@ namespace GradualTerrain {
                 default:
                     heightAdjustments = new Tuple<float, float>(8f, -8f);
                     break;
-
             }
-
 
             return heightAdjustments;
         }
 
         internal static void SetupMainFileWatcher() {
-            // Setup a file watcher to detect changes to the config file
             FileSystemWatcher watcher = new FileSystemWatcher();
             watcher.NotifyFilter = NotifyFilters.LastWrite;
             watcher.Path = Path.GetDirectoryName(cfg.ConfigFilePath);
-            // Ignore changes to other files
             watcher.Filter = "MidnightsFX.GradualTerrain.cfg";
             watcher.Changed += OnConfigFileChanged;
             watcher.SynchronizingObject = ThreadingHelper.SynchronizingObject;
@@ -131,111 +122,27 @@ namespace GradualTerrain {
         }
 
         private static void OnConfigFileChanged(object sender, FileSystemEventArgs e) {
-            // We only want the config changes being allowed if this is a server (ie in game in a hosted world or dedicated ideally)
-            if (ZNet.instance.IsServer() == false) {
-                return;
-            }
-            // Handle the config file change event
+            // A client on a server runs on the server's settings. There is no ZNet in the main menu.
+            if (ZNet.instance != null && !ZNet.instance.IsServer()) { return; }
             Logger.LogInfo("Configuration file has been changed, reloading settings.");
             cfg.Reload();
         }
 
-        /// <summary>
-        /// Helper to bind configs for float types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="catagory"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<float[]> BindServerConfig(string catagory, string key, float[] value, string description, bool advanced = false, float valmin = 0, float valmax = 150) {
-            return cfg.Bind(catagory, key, value,
-                new ConfigDescription(description,
-                new AcceptableValueRange<float>(valmin, valmax),
-                new ConfigurationManagerAttributes { IsAdminOnly = true, IsAdvanced = advanced })
-                );
+        // IsAdminOnly makes Jotunn sync the server's value to every client and lock it there.
+        private static ConfigurationManagerAttributes ServerSynced(bool advanced) {
+            return new ConfigurationManagerAttributes { IsAdminOnly = true, IsAdvanced = advanced };
         }
 
-        /// <summary>
-        ///  Helper to bind configs for bool types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="catagory"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="acceptableValues"></param>>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<bool> BindServerConfig(string catagory, string key, bool value, string description, AcceptableValueBase acceptableValues = null, bool advanced = false) {
-            return cfg.Bind(catagory, key, value,
-                new ConfigDescription(description,
-                    acceptableValues,
-                new ConfigurationManagerAttributes { IsAdminOnly = true, IsAdvanced = advanced })
-                );
+        public static ConfigEntry<bool> BindServerConfig(string category, string key, bool value, string description, bool advanced = false) {
+            return cfg.Bind(category, key, value, new ConfigDescription(description, null, ServerSynced(advanced)));
         }
 
-        /// <summary>
-        /// Helper to bind configs for int types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="catagory"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<int> BindServerConfig(string catagory, string key, int value, string description, bool advanced = false, int valmin = 0, int valmax = 150) {
-            return cfg.Bind(catagory, key, value,
-                new ConfigDescription(description,
-                new AcceptableValueRange<int>(valmin, valmax),
-                new ConfigurationManagerAttributes { IsAdminOnly = true, IsAdvanced = advanced })
-                );
+        public static ConfigEntry<int> BindServerConfig(string category, string key, int value, string description, bool advanced = false, int valmin = 0, int valmax = 150) {
+            return cfg.Bind(category, key, value, new ConfigDescription(description, new AcceptableValueRange<int>(valmin, valmax), ServerSynced(advanced)));
         }
 
-        /// <summary>
-        /// Helper to bind configs for float types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="catagory"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<float> BindServerConfig(string catagory, string key, float value, string description, bool advanced = false, float valmin = 0, float valmax = 150) {
-            return cfg.Bind(catagory, key, value,
-                new ConfigDescription(description,
-                new AcceptableValueRange<float>(valmin, valmax),
-                new ConfigurationManagerAttributes { IsAdminOnly = true, IsAdvanced = advanced })
-                );
-        }
-
-        /// <summary>
-        /// Helper to bind configs for strings
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="catagory"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<string> BindServerConfig(string catagory, string key, string value, string description, AcceptableValueList<string> acceptableValues = null, bool advanced = false) {
-            return cfg.Bind(catagory, key, value,
-                new ConfigDescription(
-                    description,
-                    acceptableValues,
-                new ConfigurationManagerAttributes { IsAdminOnly = true, IsAdvanced = advanced })
-                );
+        public static ConfigEntry<float> BindServerConfig(string category, string key, float value, string description, bool advanced = false, float valmin = 0, float valmax = 150) {
+            return cfg.Bind(category, key, value, new ConfigDescription(description, new AcceptableValueRange<float>(valmin, valmax), ServerSynced(advanced)));
         }
     }
 }
